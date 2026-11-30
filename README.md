@@ -1,4 +1,4 @@
-﻿# ops-lab
+# ops-lab
 
 2027 届 · 机械设计制造及其自动化 → IT 运维 / 安全运维方向
 Linux · Shell 脚本 · 容器 · 监控
@@ -13,6 +13,7 @@ Linux · Shell 脚本 · 容器 · 监控
 |---|---|---|
 | [scripts/](./scripts/) | 日常巡检与备份的自动化：磁盘告警、日志归档、数据库备份 | ✅ 3 个脚本已跑通 |
 | [docker/](./docker/) | 用容器跑应用：部署、编排、数据持久化 | ✅ 含 3 张实测截图 |
+| [nginx/](./nginx/) | 反向代理与负载均衡：轮询、ip_hash、权重、健康检查 | ✅ 含 4 张实测截图 |
 | [checklist/](./checklist/) | 巡检清单：Linux 加固 20 条 + 巡检采集脚本 | ✅ 20 条已实测填写 |
 | [sql/](./sql/) | 运维常用查询：聚合、分组、多表、子查询 | ✅ 建库脚本 + 10 题答案 |
 | [python/](./python/) | 比 Shell 更合适的场景：端口探测、日志统计 | ✅ port_scan.py 扫 5 端口全通 |
@@ -64,6 +65,39 @@ sudo python3 scripts/log_stat.py
 | `myweb:nocopy` | 只有 `FROM nginx` | Welcome to nginx! |
 | `myweb:run` | 用 `RUN echo` 写首页 | `<h1>RUN 写的</h1>` |
 | `myweb:v1` | 用 `COPY index.html` 写首页 | `<h1>Hello from 张野的镜像</h1>` |
+
+---
+
+## nginx/
+
+三个容器：两个后端 + 一个反向代理。四种策略都跑过，四张截图对应四段结论。
+
+| 文件 | 说明 |
+|---|---|
+| [nginx/README.md](./nginx/README.md) | 五段实测、四个坑、与 k8s 的关系 |
+| [nginx/nginx.conf](./nginx/nginx.conf) | 完整主配置：upstream、日志格式、proxy_pass |
+| [nginx/run.sh](./nginx/run.sh) | 一键起容器并验证生效配置 |
+| [nginx/screenshots/](./nginx/screenshots/) | 4 张实测截图，编号 01–04 |
+
+| 策略 | 8 或 12 次的结果 | 结论 |
+|---|---|---|
+| 默认轮询 | 6 : 6 | 单 worker 下严格交替 |
+| `ip_hash` | 8 : 0 | **只在单 worker 下成立**，多 worker 时哈希表各存一份 |
+| `max_fails=2` + 停 b1 | 6 × backend 2 | 摘除 + 重试，客户端仍是 200 |
+| `weight=3` | 6 : 2 | 固定比例，不是概率 |
+
+两条最值得说的：
+
+**1. `nginx -s reload` 失败是静默的**
+upstream 里的容器名只在启动和 reload 时解析。后端没起来时 reload 报
+`[emerg] host not found`，但**老 worker 继续跑老配置**——改了没生效，curl 却看着正常。
+唯一可靠的验证是 `docker exec proxy nginx -T`。
+
+**2. 故障恢复不是立即生效**
+停掉的后端被摘除后进入 `fail_timeout` 冷却窗，窗内哪怕它已经恢复也不会被尝试。
+我们连打 30 次全落一台，就是因为测试都挤在窗内完成。
+
+
 
 ---
 
@@ -236,7 +270,9 @@ Kali 的 find 不认 `-verbose`，报 `find: unknown predicate '-verbose'`。
 - [x] Week 4：Python 小工具（`port_scan.py` / `log_stat.py`）+ Prometheus/Grafana
 - [x] Week 5–6：K8s —— 部署 ✅（k3s + nginx + NodePort）、排障 ✅（四类重启 + 探针 + PVC + 有状态部署）、阿里云 ✅（ECS + 安全组 + nginx + OSS 私有桶，已释放）
 - [ ] Week 6 剩余：云监控（CloudMonitor）接入
-- [ ] Week 7：Windows Server + 网络设备核查
+- [x] Week 7 部分：Windows Server 基础（本地账户与远程组、密码策略与账户锁定、4625/4740 事件取证）
+- [x] 加练：nginx 反向代理与负载均衡（轮询 / ip_hash / 权重 / 健康检查）
+- [ ] Week 7 剩余：网络设备核查
 - [ ] Week 8：仓库整合 + 简历改版
 
 
